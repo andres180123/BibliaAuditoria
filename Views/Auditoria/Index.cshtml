@@ -1,0 +1,227 @@
+
+@model IEnumerable<BibliaAuditoria.Models.ControlAuditoria>
+@{
+    var palabrasClave = ViewBag.PalabrasClave
+        as IEnumerable<BibliaAuditoria.Models.PalabraClave>
+        ?? Enumerable.Empty<BibliaAuditoria.Models.PalabraClave>();
+}
+@{
+    ViewData["Title"] = "Biblioteca de controles";
+}
+
+<div class="biblioteca-container">
+
+    <div class="biblioteca-header">
+        <span class="biblioteca-label">CENTRO DE CONSULTA</span>
+        <h1>Biblioteca de Auditoría</h1>
+        <p>Consulta los controles de seguridad ISO 27001 e ISO 27002:2022.</p>
+    </div>
+
+    
+<form asp-controller="Auditoria"
+      asp-action="Index"
+      method="get"
+      class="biblioteca-search">
+
+    <input type="search"
+           name="buscar"
+           value="@ViewBag.Buscar"
+           placeholder="Buscar numerales, controles o palabras clave..."
+           autocomplete="off" />
+
+    <select name="normaId">
+        <option value="">Todas las normas</option>
+        @foreach (var norma in ViewBag.Normas)
+        {
+            if (ViewBag.NormaId != null &&
+                (int)ViewBag.NormaId == (int)norma.IdNorma)
+            {
+                <option value="@norma.IdNorma" selected>
+                    @norma.Nombre
+                </option>
+            }
+            else
+            {
+                <option value="@norma.IdNorma">
+                    @norma.Nombre
+                </option>
+            }
+        }
+    </select>
+
+    <select name="categoriaId">
+        <option value="">Todas las categorías</option>
+        @foreach (var categoria in ViewBag.Categorias)
+        {
+            if (ViewBag.CategoriaId != null &&
+                (int)ViewBag.CategoriaId == (int)categoria.IdCategoria)
+            {
+                <option value="@categoria.IdCategoria" selected>
+                    @categoria.Nombre
+                </option>
+            }
+            else
+            {
+                <option value="@categoria.IdCategoria">
+                    @categoria.Nombre
+                </option>
+            }
+        }
+    </select>
+
+    <button type="submit">Filtrar</button>
+
+    <a asp-controller="Auditoria"
+       asp-action="Index"
+       class="audit-button">
+        Limpiar
+    </a>
+
+</form>
+
+
+<section class="indice-palabras">
+
+    <div class="indice-titulo">
+        <div>
+            <span class="indice-etiqueta">BÚSQUEDA INTELIGENTE</span>
+            <h2>Índice de palabras clave</h2>
+            <p>
+                Selecciona un término para consultar
+                los controles relacionados.
+            </p>
+        </div>
+
+        <span class="indice-total">
+            @palabrasClave.Count() términos
+        </span>
+    </div>
+
+    <div class="palabras-lista">
+
+        @foreach (var palabra in palabrasClave)
+        {
+            <a class="palabra-tag"
+               asp-controller="Auditoria"
+               asp-action="Index"
+               asp-route-buscar="@palabra.Termino">
+                @palabra.Termino
+            </a>
+        }
+
+    </div>
+
+</section>
+    <div class="biblioteca-resultados">
+        <h2>Controles de seguridad</h2>
+        <span id="contadorControles">@Model.Count() resultados</span>
+    </div>
+
+    <div class="biblioteca-grid" id="listaControles">
+
+        @foreach (var control in Model)
+        {
+            <article class="control-card"
+                     data-search="@($"{control.Codigo} {control.Titulo} {control.Objetivo} {control.Evidencia} {control.Prueba} {control.Riesgo} {control.Norma?.Nombre} {control.CategoriaControl?.Nombre}")">
+
+                <div class="control-card-top">
+                    <span class="control-codigo">@control.Codigo</span>
+                    <span class="control-categoria">
+                        @control.CategoriaControl?.Nombre
+                    </span>
+                </div>
+
+                <h3>@control.Titulo</h3>
+
+                <p class="control-norma">
+                    @control.Norma?.Nombre · 2022
+                </p>
+
+                <div class="control-detalle">
+                    <h4>Objetivo del control</h4>
+                    <p>@control.Objetivo</p>
+                </div>
+
+                <div class="control-detalle">
+                    <h4>Evidencia esperada</h4>
+                    <p>@control.Evidencia</p>
+                </div>
+
+                <div class="control-detalle">
+                    <h4>Prueba recomendada</h4>
+                    <p>@control.Prueba</p>
+                </div>
+
+                <div class="control-detalle control-riesgo">
+                    <h4>Riesgo asociado</h4>
+                    <p>@control.Riesgo</p>
+                </div>
+@if (control.PalabrasClave.Any())
+{
+    <div class="control-palabras">
+        <h4>Palabras clave relacionadas</h4>
+
+        <div class="palabras-lista">
+            @foreach (var palabra in control.PalabrasClave)
+            {
+                <a class="palabra-tag"
+                   asp-controller="Auditoria"
+                   asp-action="Index"
+                   asp-route-buscar="@palabra.Termino">
+                    @palabra.Termino
+                </a>
+            }
+        </div>
+    </div>
+}
+            </article>
+        }
+
+    </div>
+
+    <div id="sinResultados" class="sin-resultados" hidden>
+        <h3>No encontramos resultados</h3>
+        <p>Intenta buscar con otro numeral o palabra clave.</p>
+    </div>
+
+</div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+
+        const buscador = document.getElementById("buscadorControles");
+        const tarjetas = document.querySelectorAll(".control-card");
+        const contador = document.getElementById("contadorControles");
+        const sinResultados = document.getElementById("sinResultados");
+
+        function normalizar(texto) {
+            return texto.toLowerCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "");
+        }
+
+        buscador.addEventListener("input", function () {
+
+            const termino = normalizar(buscador.value.trim());
+            let visibles = 0;
+
+            tarjetas.forEach(function (tarjeta) {
+
+                const contenido = normalizar(
+                    tarjeta.getAttribute("data-search") || ""
+                );
+
+                const coincide = contenido.includes(termino);
+
+                tarjeta.style.display = coincide ? "" : "none";
+
+                if (coincide) {
+                    visibles++;
+                }
+            });
+
+            contador.textContent = visibles + " resultados";
+            sinResultados.hidden = visibles !== 0;
+        });
+    });
+</script>
